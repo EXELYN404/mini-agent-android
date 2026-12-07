@@ -13,6 +13,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -20,6 +22,9 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "MiniAgent"
         private const val ASSET_MODEL_NAME = "model.litertlm"
         private const val TEST_PROMPT = "Jam berapa sekarang dan berapa hasil 17 + 25?"
+        // Model di-host di HuggingFace (didownload otomatis saat pertama kali dibuka)
+        private const val MODEL_DOWNLOAD_URL =
+            "https://huggingface.co/litert-community/functiongemma-mobile-actions_q8_ekv1024.litertlm/resolve/main/mobile-actions_q8_ekv1024.litertlm"
     }
 
     private lateinit var agentEngine: AgentEngine
@@ -37,9 +42,8 @@ class MainActivity : AppCompatActivity() {
         resultView.setPadding(24, 24, 24, 24)
         setContentView(resultView)
 
-        // Salin model dari assets ke internal storage otomatis saat pertama kali dibuka,
-        // sehingga aplikasi siap pakai secepat diinstall (tanpa perlu adb push model).
-        val modelPath = copyModelFromAssets()
+        // Siapkan model di internal storage (download dari HuggingFace jika belum ada).
+        val modelPath = ensureModelReady()
 
         agentEngine = AgentEngine(modelPath)
 
@@ -61,28 +65,67 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Menyalin file model dari assets ke internal storage aplikasi.
-     * Mengembalikan path absolut model di internal storage.
+     * Memastikan model tersedia di internal storage.
+     * Jika belum ada, unduh dari HuggingFace. Mengembalikan path absolut model.
      */
-    private fun copyModelFromAssets(): String {
+    private fun ensureModelReady(): String {
         val destFile = File(filesDir, ASSET_MODEL_NAME)
-        if (destFile.exists()) {
+        if (destFile.exists() && destFile.length() > 0) {
             Log.i(TAG, "Model sudah ada di internal storage: ${destFile.absolutePath}")
             return destFile.absolutePath
         }
 
-        Log.i(TAG, "Menyalin model dari assets ke internal storage...")
+        Log.i(TAG, "Model belum ditemukan. Mengunduh dari HuggingFace...")
         return try {
-            assets.open(ASSET_MODEL_NAME).use { input ->
-                FileOutputStream(destFile).use { output ->
+            downloadFile(MODEL_DOWNLOAD_URL, destFile)
+            Log.i(TAG, "Model berhasil diunduh ke: ${destFile.absolutePath}")
+            destFile.absolutePath
+        } catch (e: IOException) {
+            Log.e(TAG, "Gagal mengunduh model", e)
+            // Fallback: coba ambil dari assets (jika dikemas dalam APK)
+            copyFromAssetsFallback(destFile)
+        }
+    }
+
+    /**
+     * Unduh file dari URL ke destinasi.
+     */
+    private fun downloadFile(urlString: String, dest: File): File {
+        val url = URL(urlString)
+        val connection = url.openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 30000
+        connection.readTimeout = 60000
+
+        try {
+            connection.inputStream.use { input ->
+                FileOutputStream(dest).use { output ->
                     input.copyTo(output)
                 }
             }
-            Log.i(TAG, "Model berhasil disalin ke: ${destFile.absolutePath}")
-            destFile.absolutePath
+        } finally {
+            connection.disconnect()
+        }
+        return dest
+    }
+
+    /**
+     * Fallback: salin model dari assets ke internal storage.
+     * Digunakan jika download dari HuggingFace gagal.
+     */
+    private fun copyFromAssetsFallback(dest: File): String {
+        Log.i(TAG, "Mencoba fallback: salin dari assets...")
+        return try {
+            assets.open(ASSET_MODEL_NAME).use { input ->
+                FileOutputStream(dest).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            Log.i(TAG, "Fallback berhasil: model disalin dari assets.")
+            dest.absolutePath
         } catch (e: IOException) {
-            Log.e(TAG, "Gagal menyalin model dari assets", e)
-            throw RuntimeException("Gagal menyalin model dari assets", e)
+            Log.e(TAG, "Gagal fallback dari assets", e)
+            throw RuntimeException("Tidak dapat menyediakan model AI", e)
         }
     }
 
