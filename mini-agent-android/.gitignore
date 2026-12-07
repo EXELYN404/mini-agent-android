@@ -1,0 +1,27 @@
+# Built application files
+*.apk
+*.aab
+
+# Gradle
+.gradle/
+build/
+
+# Local build log
+build.log
+
+# Model files (too large for GitHub - keep locally, download separately if needed)
+*.litertlm
+!app/src/main/assets/model.litertlm.gradle
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Kotlin
+*.class
+
+# OS
+.DS_Store
+Thumbs.db

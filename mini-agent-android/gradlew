@@ -1,0 +1,4 @@
+#!/bin/sh
+# Gradle wrapper (lokal / offline) — menunjuk ke Gradle 8.10.2 terpasang di ~/opt/gradle.
+# Tidak perlu unduhan distribusi dari jaringan.
+exec "$HOME/opt/gradle/bin/gradle" "$@"
